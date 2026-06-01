@@ -18,19 +18,26 @@ constexpr int kRarityNormal = 0;
 constexpr int kRarityMagic = 1;
 constexpr int kRarityRare = 2;
 constexpr int kRarityUnique = 3;
+constexpr int kRarityCount = 4;
+
+struct RaritySettings {
+    bool enabled = false;
+    float radius = 80.0f;
+    float thickness = 5.0f;
+    ImVec4 color = {1.0f, 1.0f, 1.0f, 0.95f};
+};
 
 struct Settings {
-    bool showNormal = false;
-    bool showMagic = false;
-    bool showRare = true;
-    bool showUnique = true;
-    float radius = 24.0f;
-    float thickness = 3.0f;
-    float alpha = 0.95f;
+    std::array<RaritySettings, kRarityCount> rarity = {
+        RaritySettings{false, 80.0f, 5.0f, {0.92f, 0.92f, 0.88f, 0.95f}},
+        RaritySettings{false, 80.0f, 5.0f, {0.25f, 0.55f, 1.00f, 0.95f}},
+        RaritySettings{true, 80.0f, 5.0f, {1.00f, 0.86f, 0.10f, 0.95f}},
+        RaritySettings{true, 80.0f, 5.0f, {1.00f, 0.28f, 0.08f, 0.95f}},
+    };
     bool useFreshRenderPosition = false;
     int scanIntervalMs = 250;
     int maxTargets = 48;
-    int ringSegments = 12;
+    int ringSegments = 18;
 
     void Reset() {
         *this = Settings{};
@@ -111,23 +118,29 @@ int ParseInt(const std::string& json, const char* key, int fallback) {
 }
 
 bool IsSelectedRarity(int rarity, const Settings& settings) {
+    if (rarity < 0 || rarity >= kRarityCount) {
+        return false;
+    }
+    return settings.rarity[static_cast<size_t>(rarity)].enabled;
+}
+
+const char* RarityLabel(int rarity) {
     switch (rarity) {
-    case kRarityNormal: return settings.showNormal;
-    case kRarityMagic: return settings.showMagic;
-    case kRarityRare: return settings.showRare;
-    case kRarityUnique: return settings.showUnique;
-    default: return false;
+    case kRarityNormal: return "Normal";
+    case kRarityMagic: return "Magic";
+    case kRarityRare: return "Rare";
+    case kRarityUnique: return "Unique";
+    default: return "Unknown";
     }
 }
 
-ImU32 ColorForRarityIndex(int rarity, float alpha) {
-    const float a = std::clamp(alpha, 0.05f, 1.0f);
+const char* RarityKey(int rarity) {
     switch (rarity) {
-    case kRarityNormal: return ImGui::ColorConvertFloat4ToU32({0.92f, 0.92f, 0.88f, a});
-    case kRarityMagic: return ImGui::ColorConvertFloat4ToU32({0.25f, 0.55f, 1.00f, a});
-    case kRarityRare: return ImGui::ColorConvertFloat4ToU32({1.00f, 0.86f, 0.10f, a});
-    case kRarityUnique: return ImGui::ColorConvertFloat4ToU32({1.00f, 0.28f, 0.08f, a});
-    default: return ImGui::ColorConvertFloat4ToU32({1.00f, 1.00f, 1.00f, a});
+    case kRarityNormal: return "normal";
+    case kRarityMagic: return "magic";
+    case kRarityRare: return "rare";
+    case kRarityUnique: return "unique";
+    default: return "unknown";
     }
 }
 
@@ -176,17 +189,26 @@ public:
         AttachImGui();
 
         bool changed = false;
-        changed |= ImGui::Checkbox("Normal monsters", &m_settings.showNormal);
-        changed |= ImGui::Checkbox("Magic monsters", &m_settings.showMagic);
-        changed |= ImGui::Checkbox("Rare monsters", &m_settings.showRare);
-        changed |= ImGui::Checkbox("Unique monsters", &m_settings.showUnique);
-        changed |= ImGui::SliderFloat("Ring radius", &m_settings.radius, 8.0f, 80.0f, "%.0f px");
-        changed |= ImGui::SliderFloat("Ring thickness", &m_settings.thickness, 1.0f, 10.0f, "%.1f px");
-        changed |= ImGui::SliderFloat("Ring alpha", &m_settings.alpha, 0.10f, 1.0f, "%.2f");
-        changed |= ImGui::Checkbox("Use fresh render positions", &m_settings.useFreshRenderPosition);
-        changed |= ImGui::SliderInt("Scan interval", &m_settings.scanIntervalMs, 100, 2000, "%d ms");
-        changed |= ImGui::SliderInt("Max targets", &m_settings.maxTargets, 16, 512);
-        changed |= ImGui::SliderInt("Ring segments", &m_settings.ringSegments, 8, 32);
+        for (int rarity = 0; rarity < kRarityCount; ++rarity) {
+            RaritySettings& settings = m_settings.rarity[static_cast<size_t>(rarity)];
+            if (!ImGui::CollapsingHeader(RarityLabel(rarity), ImGuiTreeNodeFlags_DefaultOpen)) {
+                continue;
+            }
+
+            ImGui::PushID(rarity);
+            changed |= ImGui::Checkbox("Enabled", &settings.enabled);
+            changed |= ImGui::SliderFloat("Size", &settings.radius, 8.0f, 120.0f, "%.0f px");
+            changed |= ImGui::SliderFloat("Width", &settings.thickness, 1.0f, 16.0f, "%.1f px");
+            changed |= ImGui::ColorEdit4("Color", &settings.color.x, ImGuiColorEditFlags_AlphaBar);
+            ImGui::PopID();
+        }
+
+        if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
+            changed |= ImGui::Checkbox("Use fresh render positions", &m_settings.useFreshRenderPosition);
+            changed |= ImGui::SliderInt("Scan interval", &m_settings.scanIntervalMs, 100, 2000, "%d ms");
+            changed |= ImGui::SliderInt("Max targets", &m_settings.maxTargets, 16, 512);
+            changed |= ImGui::SliderInt("Ring segments", &m_settings.ringSegments, 8, 48);
+        }
 
         if (ImGui::Button("Reset defaults")) {
             m_settings.Reset();
@@ -195,7 +217,6 @@ public:
 
         if (changed) {
             ClampSettings();
-            RebuildColors();
             m_targets.clear();
             m_lastScan = {};
             m_settingsDirty = true;
@@ -234,18 +255,19 @@ public:
                 continue;
             }
 
-            if (screenX < -m_settings.radius || screenY < -m_settings.radius ||
-                screenX > screenSize.Width + m_settings.radius ||
-                screenY > screenSize.Height + m_settings.radius) {
+            const RaritySettings& settings = m_settings.rarity[static_cast<size_t>(target.rarity)];
+            if (screenX < -settings.radius || screenY < -settings.radius ||
+                screenX > screenSize.Width + settings.radius ||
+                screenY > screenSize.Height + settings.radius) {
                 continue;
             }
 
             drawList->AddCircle(
                 ImVec2(screenX, screenY),
-                m_settings.radius,
+                settings.radius,
                 ColorForRarity(target.rarity),
                 m_settings.ringSegments,
-                m_settings.thickness);
+                settings.thickness);
         }
     }
 
@@ -273,13 +295,17 @@ public:
         }
 
         out << "{\n";
-        out << "  \"showNormal\": " << (m_settings.showNormal ? "true" : "false") << ",\n";
-        out << "  \"showMagic\": " << (m_settings.showMagic ? "true" : "false") << ",\n";
-        out << "  \"showRare\": " << (m_settings.showRare ? "true" : "false") << ",\n";
-        out << "  \"showUnique\": " << (m_settings.showUnique ? "true" : "false") << ",\n";
-        out << "  \"radius\": " << m_settings.radius << ",\n";
-        out << "  \"thickness\": " << m_settings.thickness << ",\n";
-        out << "  \"alpha\": " << m_settings.alpha << ",\n";
+        for (int rarity = 0; rarity < kRarityCount; ++rarity) {
+            const RaritySettings& settings = m_settings.rarity[static_cast<size_t>(rarity)];
+            const char* key = RarityKey(rarity);
+            out << "  \"" << key << "Enabled\": " << (settings.enabled ? "true" : "false") << ",\n";
+            out << "  \"" << key << "Radius\": " << settings.radius << ",\n";
+            out << "  \"" << key << "Thickness\": " << settings.thickness << ",\n";
+            out << "  \"" << key << "ColorR\": " << settings.color.x << ",\n";
+            out << "  \"" << key << "ColorG\": " << settings.color.y << ",\n";
+            out << "  \"" << key << "ColorB\": " << settings.color.z << ",\n";
+            out << "  \"" << key << "ColorA\": " << settings.color.w << ",\n";
+        }
         out << "  \"useFreshRenderPosition\": " << (m_settings.useFreshRenderPosition ? "true" : "false") << ",\n";
         out << "  \"scanIntervalMs\": " << m_settings.scanIntervalMs << ",\n";
         out << "  \"maxTargets\": " << m_settings.maxTargets << ",\n";
@@ -319,44 +345,67 @@ private:
             return;
         }
 
-        m_settings.showNormal = ParseBool(json, "showNormal", m_settings.showNormal);
-        m_settings.showMagic = ParseBool(json, "showMagic", m_settings.showMagic);
-        m_settings.showRare = ParseBool(json, "showRare", m_settings.showRare);
-        m_settings.showUnique = ParseBool(json, "showUnique", m_settings.showUnique);
-        m_settings.radius = ParseFloat(json, "radius", m_settings.radius);
-        m_settings.thickness = ParseFloat(json, "thickness", m_settings.thickness);
-        m_settings.alpha = ParseFloat(json, "alpha", m_settings.alpha);
+        LoadRaritySettings(json);
         m_settings.useFreshRenderPosition = ParseBool(json, "useFreshRenderPosition", m_settings.useFreshRenderPosition);
         m_settings.scanIntervalMs = ParseInt(json, "scanIntervalMs", m_settings.scanIntervalMs);
         m_settings.maxTargets = ParseInt(json, "maxTargets", m_settings.maxTargets);
         m_settings.ringSegments = ParseInt(json, "ringSegments", m_settings.ringSegments);
         ClampSettings();
-        RebuildColors();
 
         m_settingsLoaded = true;
         m_settingsDirty = false;
     }
 
-    void ClampSettings() {
-        m_settings.radius = std::clamp(m_settings.radius, 8.0f, 80.0f);
-        m_settings.thickness = std::clamp(m_settings.thickness, 1.0f, 10.0f);
-        m_settings.alpha = std::clamp(m_settings.alpha, 0.10f, 1.0f);
-        m_settings.scanIntervalMs = std::clamp(m_settings.scanIntervalMs, 100, 2000);
-        m_settings.maxTargets = std::clamp(m_settings.maxTargets, 16, 512);
-        m_settings.ringSegments = std::clamp(m_settings.ringSegments, 8, 32);
+    void LoadRaritySettings(const std::string& json) {
+        static constexpr const char* legacyShowKeys[kRarityCount] = {
+            "showNormal",
+            "showMagic",
+            "showRare",
+            "showUnique",
+        };
+
+        for (int rarity = 0; rarity < kRarityCount; ++rarity) {
+            RaritySettings& settings = m_settings.rarity[static_cast<size_t>(rarity)];
+            const char* key = RarityKey(rarity);
+            const std::string enabledKey = std::string(key) + "Enabled";
+            const std::string radiusKey = std::string(key) + "Radius";
+            const std::string thicknessKey = std::string(key) + "Thickness";
+            const std::string colorRKey = std::string(key) + "ColorR";
+            const std::string colorGKey = std::string(key) + "ColorG";
+            const std::string colorBKey = std::string(key) + "ColorB";
+            const std::string colorAKey = std::string(key) + "ColorA";
+
+            settings.enabled = ParseBool(json, enabledKey.c_str(),
+                ParseBool(json, legacyShowKeys[rarity], settings.enabled));
+            settings.radius = ParseFloat(json, radiusKey.c_str(), settings.radius);
+            settings.thickness = ParseFloat(json, thicknessKey.c_str(), settings.thickness);
+            settings.color.x = ParseFloat(json, colorRKey.c_str(), settings.color.x);
+            settings.color.y = ParseFloat(json, colorGKey.c_str(), settings.color.y);
+            settings.color.z = ParseFloat(json, colorBKey.c_str(), settings.color.z);
+            settings.color.w = ParseFloat(json, colorAKey.c_str(),
+                ParseFloat(json, "alpha", settings.color.w));
+        }
     }
 
-    void RebuildColors() {
-        for (size_t i = 0; i < m_colors.size(); ++i) {
-            m_colors[i] = ColorForRarityIndex(static_cast<int>(i), m_settings.alpha);
+    void ClampSettings() {
+        for (RaritySettings& settings : m_settings.rarity) {
+            settings.radius = std::clamp(settings.radius, 8.0f, 120.0f);
+            settings.thickness = std::clamp(settings.thickness, 1.0f, 16.0f);
+            settings.color.x = std::clamp(settings.color.x, 0.0f, 1.0f);
+            settings.color.y = std::clamp(settings.color.y, 0.0f, 1.0f);
+            settings.color.z = std::clamp(settings.color.z, 0.0f, 1.0f);
+            settings.color.w = std::clamp(settings.color.w, 0.10f, 1.0f);
         }
+        m_settings.scanIntervalMs = std::clamp(m_settings.scanIntervalMs, 100, 2000);
+        m_settings.maxTargets = std::clamp(m_settings.maxTargets, 16, 512);
+        m_settings.ringSegments = std::clamp(m_settings.ringSegments, 8, 48);
     }
 
     ImU32 ColorForRarity(int rarity) const {
-        if (rarity >= 0 && rarity < static_cast<int>(m_colors.size())) {
-            return m_colors[static_cast<size_t>(rarity)];
+        if (rarity >= 0 && rarity < kRarityCount) {
+            return ImGui::ColorConvertFloat4ToU32(m_settings.rarity[static_cast<size_t>(rarity)].color);
         }
-        return ColorForRarityIndex(rarity, m_settings.alpha);
+        return ImGui::ColorConvertFloat4ToU32({1.00f, 1.00f, 1.00f, 0.95f});
     }
 
     bool ShouldTrack(const PluginSDK::Entity& entity) const {
@@ -437,12 +486,6 @@ private:
     }
 
     Settings m_settings;
-    std::array<ImU32, 4> m_colors = {
-        ColorForRarityIndex(kRarityNormal, 0.95f),
-        ColorForRarityIndex(kRarityMagic, 0.95f),
-        ColorForRarityIndex(kRarityRare, 0.95f),
-        ColorForRarityIndex(kRarityUnique, 0.95f),
-    };
     std::vector<HighlightTarget> m_targets;
     std::chrono::steady_clock::time_point m_lastScan{};
     bool m_settingsLoaded = false;
