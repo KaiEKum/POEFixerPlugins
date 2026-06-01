@@ -8,6 +8,7 @@ Defaults:
 - magic: off
 - rare: on, yellow ring, 80 px size, 5 px width
 - unique: on, orange-red ring, 80 px size, 5 px width
+- movement prediction lines: off
 
 ## Requirements
 

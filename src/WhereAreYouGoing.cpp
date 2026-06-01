@@ -34,7 +34,7 @@ struct Settings {
         RaritySettings{true, 80.0f, 5.0f, {1.00f, 0.86f, 0.10f, 0.95f}},
         RaritySettings{true, 80.0f, 5.0f, {1.00f, 0.28f, 0.08f, 0.95f}},
     };
-    bool showMovementLines = true;
+    bool showMovementLines = false;
     float movementLineMultiplier = 3.0f;
     float movementLineThickness = 2.0f;
     bool useFreshRenderPosition = false;
