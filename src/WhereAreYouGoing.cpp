@@ -24,17 +24,19 @@ struct RaritySettings {
     bool enabled = false;
     float radius = 80.0f;
     float thickness = 5.0f;
-    float screenYOffset = 0.0f;
     ImVec4 color = {1.0f, 1.0f, 1.0f, 0.95f};
 };
 
 struct Settings {
     std::array<RaritySettings, kRarityCount> rarity = {
-        RaritySettings{false, 80.0f, 5.0f, 0.0f, {0.92f, 0.92f, 0.88f, 0.95f}},
-        RaritySettings{false, 80.0f, 5.0f, 0.0f, {0.25f, 0.55f, 1.00f, 0.95f}},
-        RaritySettings{true, 80.0f, 5.0f, 0.0f, {1.00f, 0.86f, 0.10f, 0.95f}},
-        RaritySettings{true, 80.0f, 5.0f, 0.0f, {1.00f, 0.28f, 0.08f, 0.95f}},
+        RaritySettings{false, 80.0f, 5.0f, {0.92f, 0.92f, 0.88f, 0.95f}},
+        RaritySettings{false, 80.0f, 5.0f, {0.25f, 0.55f, 1.00f, 0.95f}},
+        RaritySettings{true, 80.0f, 5.0f, {1.00f, 0.86f, 0.10f, 0.95f}},
+        RaritySettings{true, 80.0f, 5.0f, {1.00f, 0.28f, 0.08f, 0.95f}},
     };
+    bool showMovementLines = true;
+    float movementLineMultiplier = 3.0f;
+    float movementLineThickness = 2.0f;
     bool useFreshRenderPosition = false;
     int scanIntervalMs = 250;
     int maxTargets = 48;
@@ -157,6 +159,10 @@ struct HighlightTarget {
     float worldZ = 0.0f;
     float terrainHeight = 0.0f;
     float modelBoundsZ = 0.0f;
+    float movementX = 0.0f;
+    float movementY = 0.0f;
+    float movementZ = 0.0f;
+    bool hasMovement = false;
 };
 
 class WhereAreYouGoingPlugin final : public PluginSDK::Plugin {
@@ -202,9 +208,14 @@ public:
             changed |= ImGui::Checkbox("Enabled", &settings.enabled);
             changed |= ImGui::SliderFloat("Size", &settings.radius, 8.0f, 120.0f, "%.0f px");
             changed |= ImGui::SliderFloat("Width", &settings.thickness, 1.0f, 16.0f, "%.1f px");
-            changed |= ImGui::SliderFloat("Fine Y offset", &settings.screenYOffset, -120.0f, 120.0f, "%.0f px");
             changed |= ImGui::ColorEdit4("Color", &settings.color.x, ImGuiColorEditFlags_AlphaBar);
             ImGui::PopID();
+        }
+
+        if (ImGui::CollapsingHeader("Movement Lines", ImGuiTreeNodeFlags_DefaultOpen)) {
+            changed |= ImGui::Checkbox("Show movement lines", &m_settings.showMovementLines);
+            changed |= ImGui::SliderFloat("Prediction length", &m_settings.movementLineMultiplier, 0.5f, 10.0f, "%.1f");
+            changed |= ImGui::SliderFloat("Line width", &m_settings.movementLineThickness, 1.0f, 10.0f, "%.1f px");
         }
 
         if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -260,7 +271,6 @@ public:
             }
 
             const RaritySettings& settings = m_settings.rarity[static_cast<size_t>(target.rarity)];
-            screenY += settings.screenYOffset;
 
             if (screenX < -settings.radius || screenY < -settings.radius ||
                 screenX > screenSize.Width + settings.radius ||
@@ -274,6 +284,8 @@ public:
                 ColorForRarity(target.rarity),
                 m_settings.ringSegments,
                 settings.thickness);
+
+            DrawMovementLine(drawList, target, screenX, screenY);
         }
     }
 
@@ -307,12 +319,14 @@ public:
             out << "  \"" << key << "Enabled\": " << (settings.enabled ? "true" : "false") << ",\n";
             out << "  \"" << key << "Radius\": " << settings.radius << ",\n";
             out << "  \"" << key << "Thickness\": " << settings.thickness << ",\n";
-            out << "  \"" << key << "ScreenYOffset\": " << settings.screenYOffset << ",\n";
             out << "  \"" << key << "ColorR\": " << settings.color.x << ",\n";
             out << "  \"" << key << "ColorG\": " << settings.color.y << ",\n";
             out << "  \"" << key << "ColorB\": " << settings.color.z << ",\n";
             out << "  \"" << key << "ColorA\": " << settings.color.w << ",\n";
         }
+        out << "  \"showMovementLines\": " << (m_settings.showMovementLines ? "true" : "false") << ",\n";
+        out << "  \"movementLineMultiplier\": " << m_settings.movementLineMultiplier << ",\n";
+        out << "  \"movementLineThickness\": " << m_settings.movementLineThickness << ",\n";
         out << "  \"useFreshRenderPosition\": " << (m_settings.useFreshRenderPosition ? "true" : "false") << ",\n";
         out << "  \"scanIntervalMs\": " << m_settings.scanIntervalMs << ",\n";
         out << "  \"maxTargets\": " << m_settings.maxTargets << ",\n";
@@ -353,6 +367,9 @@ private:
         }
 
         LoadRaritySettings(json);
+        m_settings.showMovementLines = ParseBool(json, "showMovementLines", m_settings.showMovementLines);
+        m_settings.movementLineMultiplier = ParseFloat(json, "movementLineMultiplier", m_settings.movementLineMultiplier);
+        m_settings.movementLineThickness = ParseFloat(json, "movementLineThickness", m_settings.movementLineThickness);
         m_settings.useFreshRenderPosition = ParseBool(json, "useFreshRenderPosition", m_settings.useFreshRenderPosition);
         m_settings.scanIntervalMs = ParseInt(json, "scanIntervalMs", m_settings.scanIntervalMs);
         m_settings.maxTargets = ParseInt(json, "maxTargets", m_settings.maxTargets);
@@ -377,7 +394,6 @@ private:
             const std::string enabledKey = std::string(key) + "Enabled";
             const std::string radiusKey = std::string(key) + "Radius";
             const std::string thicknessKey = std::string(key) + "Thickness";
-            const std::string screenYOffsetKey = std::string(key) + "ScreenYOffset";
             const std::string colorRKey = std::string(key) + "ColorR";
             const std::string colorGKey = std::string(key) + "ColorG";
             const std::string colorBKey = std::string(key) + "ColorB";
@@ -387,7 +403,6 @@ private:
                 ParseBool(json, legacyShowKeys[rarity], settings.enabled));
             settings.radius = ParseFloat(json, radiusKey.c_str(), settings.radius);
             settings.thickness = ParseFloat(json, thicknessKey.c_str(), settings.thickness);
-            settings.screenYOffset = ParseFloat(json, screenYOffsetKey.c_str(), settings.screenYOffset);
             settings.color.x = ParseFloat(json, colorRKey.c_str(), settings.color.x);
             settings.color.y = ParseFloat(json, colorGKey.c_str(), settings.color.y);
             settings.color.z = ParseFloat(json, colorBKey.c_str(), settings.color.z);
@@ -400,12 +415,13 @@ private:
         for (RaritySettings& settings : m_settings.rarity) {
             settings.radius = std::clamp(settings.radius, 8.0f, 120.0f);
             settings.thickness = std::clamp(settings.thickness, 1.0f, 16.0f);
-            settings.screenYOffset = std::clamp(settings.screenYOffset, -120.0f, 120.0f);
             settings.color.x = std::clamp(settings.color.x, 0.0f, 1.0f);
             settings.color.y = std::clamp(settings.color.y, 0.0f, 1.0f);
             settings.color.z = std::clamp(settings.color.z, 0.0f, 1.0f);
             settings.color.w = std::clamp(settings.color.w, 0.10f, 1.0f);
         }
+        m_settings.movementLineMultiplier = std::clamp(m_settings.movementLineMultiplier, 0.5f, 10.0f);
+        m_settings.movementLineThickness = std::clamp(m_settings.movementLineThickness, 1.0f, 10.0f);
         m_settings.scanIntervalMs = std::clamp(m_settings.scanIntervalMs, 100, 2000);
         m_settings.maxTargets = std::clamp(m_settings.maxTargets, 16, 512);
         m_settings.ringSegments = std::clamp(m_settings.ringSegments, 8, 48);
@@ -432,6 +448,7 @@ private:
     }
 
     void RefreshTargets() {
+        const std::vector<HighlightTarget> previousTargets = m_targets;
         m_targets.clear();
         const int reserveCount = m_settings.maxTargets < 128 ? m_settings.maxTargets : 128;
         m_targets.reserve(static_cast<size_t>(reserveCount));
@@ -451,10 +468,29 @@ private:
             target.worldZ = entity.WorldZ;
             target.terrainHeight = entity.TerrainHeight;
             target.modelBoundsZ = entity.ModelBoundsZ;
+            AddMovementDelta(previousTargets, target);
             AddTarget(target);
 
             return true;
         });
+    }
+
+    void AddMovementDelta(const std::vector<HighlightTarget>& previousTargets, HighlightTarget& target) const {
+        for (const HighlightTarget& previous : previousTargets) {
+            if (previous.id != target.id) {
+                continue;
+            }
+
+            target.movementX = target.worldX - previous.worldX;
+            target.movementY = target.worldY - previous.worldY;
+            target.movementZ = target.worldZ - previous.worldZ;
+            const float distanceSq =
+                target.movementX * target.movementX +
+                target.movementY * target.movementY +
+                target.movementZ * target.movementZ;
+            target.hasMovement = distanceSq > 1.0f;
+            return;
+        }
     }
 
     void AddTarget(const HighlightTarget& target) {
@@ -495,6 +531,29 @@ private:
         }
 
         return ProjectFeet(worldX, worldY, worldZ, target.terrainHeight, target.modelBoundsZ, screenX, screenY);
+    }
+
+    void DrawMovementLine(ImDrawList* drawList, const HighlightTarget& target, float startX, float startY) const {
+        if (!m_settings.showMovementLines || !target.hasMovement) {
+            return;
+        }
+
+        const float endWorldX = target.worldX + (target.movementX * m_settings.movementLineMultiplier);
+        const float endWorldY = target.worldY + (target.movementY * m_settings.movementLineMultiplier);
+        const float endWorldZ = target.worldZ + (target.movementZ * m_settings.movementLineMultiplier);
+        const float endTerrainHeight = target.terrainHeight + (target.movementZ * m_settings.movementLineMultiplier);
+
+        float endX = 0.0f;
+        float endY = 0.0f;
+        if (!ProjectFeet(endWorldX, endWorldY, endWorldZ, endTerrainHeight, target.modelBoundsZ, endX, endY)) {
+            return;
+        }
+
+        drawList->AddLine(
+            ImVec2(startX, startY),
+            ImVec2(endX, endY),
+            ColorForRarity(target.rarity),
+            m_settings.movementLineThickness);
     }
 
     bool ProjectFeet(float worldX, float worldY, float worldZ, float terrainHeight, float modelBoundsZ,

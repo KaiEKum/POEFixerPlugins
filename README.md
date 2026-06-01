@@ -42,8 +42,9 @@ Copy or point this folder into the POEFixer host plugin directory as needed:
 - SDK headers are vendored from `POEFixer/ExamplePlugin` in `sdk/`.
 - ImGui sources are vendored from `POEFixer/ExamplePlugin` in `imgui/`.
 - Settings persist to `Plugins/WhereAreYouGoing/config/settings.json`.
-- Each rarity has its own enabled toggle, size, width, fine Y offset, and color picker.
+- Each rarity has its own enabled toggle, size, width, and color picker.
 - Rings project from dynamic feet candidates based on terrain height and model bounds.
+- Movement lines are estimated from observed position deltas; current SDK does not expose actual monster attack/move targets.
 - Overlay uses cached target scans, low-segment rings, and capped target counts to avoid full entity scans and expensive per-target reads every frame.
 - Fresh Render component positions are optional in settings; they track moving enemies better but cost more FPS.
 - The wiki says the host scans `Plugins/<PluginName>/<PluginName>.dll`. If the host does not unload DLLs on disable, rebuilds may require host restart.
