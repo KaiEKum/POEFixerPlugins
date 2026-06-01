@@ -2,12 +2,15 @@
 #include "imgui/imgui.h"
 
 #include <algorithm>
+#include <array>
+#include <chrono>
 #include <cctype>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 namespace {
 
@@ -24,6 +27,10 @@ struct Settings {
     float radius = 24.0f;
     float thickness = 3.0f;
     float alpha = 0.95f;
+    bool useFreshRenderPosition = false;
+    int scanIntervalMs = 250;
+    int maxTargets = 48;
+    int ringSegments = 12;
 
     void Reset() {
         *this = Settings{};
@@ -85,6 +92,24 @@ float ParseFloat(const std::string& json, const char* key, float fallback) {
     return end == start ? fallback : parsed;
 }
 
+int ParseInt(const std::string& json, const char* key, int fallback) {
+    const std::string needle = std::string("\"") + key + "\"";
+    const size_t keyPos = json.find(needle);
+    if (keyPos == std::string::npos) {
+        return fallback;
+    }
+
+    const size_t colon = json.find(':', keyPos + needle.size());
+    if (colon == std::string::npos) {
+        return fallback;
+    }
+
+    const char* start = json.c_str() + colon + 1;
+    char* end = nullptr;
+    const long parsed = std::strtol(start, &end, 10);
+    return end == start ? fallback : static_cast<int>(parsed);
+}
+
 bool IsSelectedRarity(int rarity, const Settings& settings) {
     switch (rarity) {
     case kRarityNormal: return settings.showNormal;
@@ -95,7 +120,7 @@ bool IsSelectedRarity(int rarity, const Settings& settings) {
     }
 }
 
-ImU32 ColorForRarity(int rarity, float alpha) {
+ImU32 ColorForRarityIndex(int rarity, float alpha) {
     const float a = std::clamp(alpha, 0.05f, 1.0f);
     switch (rarity) {
     case kRarityNormal: return ImGui::ColorConvertFloat4ToU32({0.92f, 0.92f, 0.88f, a});
@@ -107,6 +132,16 @@ ImU32 ColorForRarity(int rarity, float alpha) {
 }
 
 }  // namespace
+
+struct HighlightTarget {
+    uint32_t id = 0;
+    int rarity = 0;
+    uintptr_t render = 0;
+    uintptr_t life = 0;
+    float worldX = 0.0f;
+    float worldY = 0.0f;
+    float worldZ = 0.0f;
+};
 
 class WhereAreYouGoingPlugin final : public PluginSDK::Plugin {
 public:
@@ -148,6 +183,10 @@ public:
         changed |= ImGui::SliderFloat("Ring radius", &m_settings.radius, 8.0f, 80.0f, "%.0f px");
         changed |= ImGui::SliderFloat("Ring thickness", &m_settings.thickness, 1.0f, 10.0f, "%.1f px");
         changed |= ImGui::SliderFloat("Ring alpha", &m_settings.alpha, 0.10f, 1.0f, "%.2f");
+        changed |= ImGui::Checkbox("Use fresh render positions", &m_settings.useFreshRenderPosition);
+        changed |= ImGui::SliderInt("Scan interval", &m_settings.scanIntervalMs, 100, 2000, "%d ms");
+        changed |= ImGui::SliderInt("Max targets", &m_settings.maxTargets, 16, 512);
+        changed |= ImGui::SliderInt("Ring segments", &m_settings.ringSegments, 8, 32);
 
         if (ImGui::Button("Reset defaults")) {
             m_settings.Reset();
@@ -156,6 +195,9 @@ public:
 
         if (changed) {
             ClampSettings();
+            RebuildColors();
+            m_targets.clear();
+            m_lastScan = {};
             m_settingsDirty = true;
         }
     }
@@ -167,8 +209,8 @@ public:
 
         AttachImGui();
 
-        const PluginSDK::Snapshot snap = ctx()->Game.GetSnapshot();
-        if (snap.State != PluginSDK::GameState::InGame || snap.IsTown || snap.IsHideout) {
+        if (!ctx()->Game.IsInGame()) {
+            m_targets.clear();
             return;
         }
 
@@ -177,28 +219,32 @@ public:
             return;
         }
 
-        for (const auto& entity : snap.Entities) {
-            if (!ShouldDraw(entity)) {
-                continue;
-            }
+        const PluginSDK::ScreenSize screenSize = ctx()->Game.GetScreenSize();
+        const auto now = std::chrono::steady_clock::now();
+        if (m_targets.empty() ||
+            now - m_lastScan >= std::chrono::milliseconds(m_settings.scanIntervalMs)) {
+            RefreshTargets();
+            m_lastScan = now;
+        }
 
+        for (const HighlightTarget& target : m_targets) {
             float screenX = 0.0f;
             float screenY = 0.0f;
-            if (!ctx()->Render.WorldToScreen(entity.WorldX, entity.WorldY, entity.WorldZ, screenX, screenY)) {
+            if (!ProjectTarget(target, screenX, screenY)) {
                 continue;
             }
 
             if (screenX < -m_settings.radius || screenY < -m_settings.radius ||
-                screenX > snap.ScreenWidth + m_settings.radius ||
-                screenY > snap.ScreenHeight + m_settings.radius) {
+                screenX > screenSize.Width + m_settings.radius ||
+                screenY > screenSize.Height + m_settings.radius) {
                 continue;
             }
 
             drawList->AddCircle(
                 ImVec2(screenX, screenY),
                 m_settings.radius,
-                ColorForRarity(entity.Rarity, m_settings.alpha),
-                48,
+                ColorForRarity(target.rarity),
+                m_settings.ringSegments,
                 m_settings.thickness);
         }
     }
@@ -233,7 +279,11 @@ public:
         out << "  \"showUnique\": " << (m_settings.showUnique ? "true" : "false") << ",\n";
         out << "  \"radius\": " << m_settings.radius << ",\n";
         out << "  \"thickness\": " << m_settings.thickness << ",\n";
-        out << "  \"alpha\": " << m_settings.alpha << "\n";
+        out << "  \"alpha\": " << m_settings.alpha << ",\n";
+        out << "  \"useFreshRenderPosition\": " << (m_settings.useFreshRenderPosition ? "true" : "false") << ",\n";
+        out << "  \"scanIntervalMs\": " << m_settings.scanIntervalMs << ",\n";
+        out << "  \"maxTargets\": " << m_settings.maxTargets << ",\n";
+        out << "  \"ringSegments\": " << m_settings.ringSegments << "\n";
         out << "}\n";
 
         m_settingsDirty = false;
@@ -276,7 +326,12 @@ private:
         m_settings.radius = ParseFloat(json, "radius", m_settings.radius);
         m_settings.thickness = ParseFloat(json, "thickness", m_settings.thickness);
         m_settings.alpha = ParseFloat(json, "alpha", m_settings.alpha);
+        m_settings.useFreshRenderPosition = ParseBool(json, "useFreshRenderPosition", m_settings.useFreshRenderPosition);
+        m_settings.scanIntervalMs = ParseInt(json, "scanIntervalMs", m_settings.scanIntervalMs);
+        m_settings.maxTargets = ParseInt(json, "maxTargets", m_settings.maxTargets);
+        m_settings.ringSegments = ParseInt(json, "ringSegments", m_settings.ringSegments);
         ClampSettings();
+        RebuildColors();
 
         m_settingsLoaded = true;
         m_settingsDirty = false;
@@ -286,9 +341,25 @@ private:
         m_settings.radius = std::clamp(m_settings.radius, 8.0f, 80.0f);
         m_settings.thickness = std::clamp(m_settings.thickness, 1.0f, 10.0f);
         m_settings.alpha = std::clamp(m_settings.alpha, 0.10f, 1.0f);
+        m_settings.scanIntervalMs = std::clamp(m_settings.scanIntervalMs, 100, 2000);
+        m_settings.maxTargets = std::clamp(m_settings.maxTargets, 16, 512);
+        m_settings.ringSegments = std::clamp(m_settings.ringSegments, 8, 32);
     }
 
-    bool ShouldDraw(const PluginSDK::Entity& entity) const {
+    void RebuildColors() {
+        for (size_t i = 0; i < m_colors.size(); ++i) {
+            m_colors[i] = ColorForRarityIndex(static_cast<int>(i), m_settings.alpha);
+        }
+    }
+
+    ImU32 ColorForRarity(int rarity) const {
+        if (rarity >= 0 && rarity < static_cast<int>(m_colors.size())) {
+            return m_colors[static_cast<size_t>(rarity)];
+        }
+        return ColorForRarityIndex(rarity, m_settings.alpha);
+    }
+
+    bool ShouldTrack(const PluginSDK::Entity& entity) const {
         if (!entity.IsValid || entity.EntityType != PluginSDK::EntityType::Monster) {
             return false;
         }
@@ -301,7 +372,79 @@ private:
         return IsSelectedRarity(entity.Rarity, m_settings);
     }
 
+    void RefreshTargets() {
+        m_targets.clear();
+        const int reserveCount = m_settings.maxTargets < 128 ? m_settings.maxTargets : 128;
+        m_targets.reserve(static_cast<size_t>(reserveCount));
+
+        ctx()->Entities.Enumerate([&](const PluginSDK::Entity& entity) {
+            if (!ShouldTrack(entity)) {
+                return true;
+            }
+
+            HighlightTarget target;
+            target.id = entity.Id;
+            target.rarity = entity.Rarity;
+            target.render = entity.Components.Render;
+            target.life = entity.Components.Life;
+            target.worldX = entity.WorldX;
+            target.worldY = entity.WorldY;
+            target.worldZ = entity.WorldZ;
+            AddTarget(target);
+
+            return true;
+        });
+    }
+
+    void AddTarget(const HighlightTarget& target) {
+        if (static_cast<int>(m_targets.size()) < m_settings.maxTargets) {
+            m_targets.push_back(target);
+            return;
+        }
+
+        auto lowest = m_targets.end();
+        for (auto it = m_targets.begin(); it != m_targets.end(); ++it) {
+            if (it->rarity >= target.rarity) {
+                continue;
+            }
+            if (lowest == m_targets.end() || it->rarity < lowest->rarity) {
+                lowest = it;
+            }
+        }
+
+        if (lowest != m_targets.end()) {
+            *lowest = target;
+        }
+    }
+
+    bool ProjectTarget(const HighlightTarget& target, float& screenX, float& screenY) const {
+        float worldX = target.worldX;
+        float worldY = target.worldY;
+        float worldZ = target.worldZ;
+
+        if (m_settings.useFreshRenderPosition && target.render != 0) {
+            float freshX = 0.0f;
+            float freshY = 0.0f;
+            float freshZ = 0.0f;
+            if (ctx()->Components.GetWorldPosition(target.render, freshX, freshY, freshZ)) {
+                worldX = freshX;
+                worldY = freshY;
+                worldZ = freshZ;
+            }
+        }
+
+        return ctx()->Render.WorldToScreen(worldX, worldY, worldZ, screenX, screenY);
+    }
+
     Settings m_settings;
+    std::array<ImU32, 4> m_colors = {
+        ColorForRarityIndex(kRarityNormal, 0.95f),
+        ColorForRarityIndex(kRarityMagic, 0.95f),
+        ColorForRarityIndex(kRarityRare, 0.95f),
+        ColorForRarityIndex(kRarityUnique, 0.95f),
+    };
+    std::vector<HighlightTarget> m_targets;
+    std::chrono::steady_clock::time_point m_lastScan{};
     bool m_settingsLoaded = false;
     bool m_settingsDirty = false;
 };
