@@ -1,5 +1,5 @@
-#include "sdk/PluginSDK.h"
-#include "imgui/imgui.h"
+#include "PluginSDK.h"
+#include "imgui.h"
 
 #include <algorithm>
 #include <array>

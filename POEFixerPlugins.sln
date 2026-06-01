@@ -2,7 +2,7 @@ Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
 VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
-Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "WhereAreYouGoing", "WhereAreYouGoing.vcxproj", "{43D52B8B-7673-43F5-9A1A-5A6DAF60F6F8}"
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "WhereAreYouGoing", "plugins\WhereAreYouGoing\WhereAreYouGoing.vcxproj", "{43D52B8B-7673-43F5-9A1A-5A6DAF60F6F8}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
