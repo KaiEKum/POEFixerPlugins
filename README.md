@@ -1,14 +1,13 @@
-# DevProbe for POEFixer
+# WhereAreYouGoing for POEFixer
 
-Small POEFixer plugin development baseline.
+POEFixer plugin that highlights monsters with world-space rings by rarity.
 
-`DevProbe` is a native C++ DLL plugin. It logs lifecycle events and writes a live JSON snapshot to:
+Defaults:
 
-```text
-Plugins/DevProbe/config/dev_state.json
-```
-
-This gives Codex and humans a cheap cooperation loop: run POEFixer, enable the plugin, then inspect the JSON/log output while iterating.
+- normal: off
+- magic: off
+- rare: on, yellow ring
+- unique: on, orange-red ring
 
 ## Requirements
 
@@ -24,26 +23,27 @@ From this repo:
 .\scripts\build.ps1
 ```
 
-Or open `DevProbe.sln` in Visual Studio and build `x64 Release`.
+Or open `WhereAreYouGoing.sln` in Visual Studio and build `x64 Release`.
 
 The project outputs to:
 
 ```text
-x64/Release/Plugins/DevProbe/DevProbe.dll
+x64/Release/Plugins/WhereAreYouGoing/WhereAreYouGoing.dll
 ```
 
 Copy or point this folder into the POEFixer host plugin directory as needed:
 
 ```text
-<POEFixerHost>\Plugins\DevProbe\DevProbe.dll
+<POEFixerHost>\Plugins\WhereAreYouGoing\WhereAreYouGoing.dll
 ```
 
 ## Development Notes
 
 - SDK headers are vendored from `POEFixer/ExamplePlugin` in `sdk/`.
-- First iteration has no plugin-side ImGui dependency. It only uses host services and filesystem output.
+- ImGui sources are vendored from `POEFixer/ExamplePlugin` in `imgui/`.
+- Settings persist to `Plugins/WhereAreYouGoing/config/settings.json`.
 - The wiki says the host scans `Plugins/<PluginName>/<PluginName>.dll`. If the host does not unload DLLs on disable, rebuilds may require host restart.
-- Next useful step: test whether disable/re-enable releases the DLL. If not, add host-side shadow-copy or reload support.
+- Target/movement line drawing is intentionally out of scope for this first version.
 
 ## References
 

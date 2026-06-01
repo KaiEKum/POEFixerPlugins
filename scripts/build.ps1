@@ -6,7 +6,7 @@ param(
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
-$solution = Join-Path $root "DevProbe.sln"
+$solution = Join-Path $root "WhereAreYouGoing.sln"
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 
 if (-not (Test-Path $vswhere)) {
@@ -24,4 +24,4 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host "Built $Configuration x64:"
-Write-Host (Join-Path $root "x64\$Configuration\Plugins\DevProbe\DevProbe.dll")
+Write-Host (Join-Path $root "x64\$Configuration\Plugins\WhereAreYouGoing\WhereAreYouGoing.dll")
