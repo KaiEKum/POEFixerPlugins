@@ -154,6 +154,7 @@ struct HighlightTarget {
     float worldX = 0.0f;
     float worldY = 0.0f;
     float worldZ = 0.0f;
+    float terrainHeight = 0.0f;
 };
 
 class WhereAreYouGoingPlugin final : public PluginSDK::Plugin {
@@ -439,6 +440,7 @@ private:
             target.worldX = entity.WorldX;
             target.worldY = entity.WorldY;
             target.worldZ = entity.WorldZ;
+            target.terrainHeight = entity.TerrainHeight;
             AddTarget(target);
 
             return true;
@@ -469,7 +471,7 @@ private:
     bool ProjectTarget(const HighlightTarget& target, float& screenX, float& screenY) const {
         float worldX = target.worldX;
         float worldY = target.worldY;
-        float worldZ = target.worldZ;
+        float worldZ = target.terrainHeight != 0.0f ? target.terrainHeight : target.worldZ;
 
         if (m_settings.useFreshRenderPosition && target.render != 0) {
             float freshX = 0.0f;
@@ -478,7 +480,9 @@ private:
             if (ctx()->Components.GetWorldPosition(target.render, freshX, freshY, freshZ)) {
                 worldX = freshX;
                 worldY = freshY;
-                worldZ = freshZ;
+                if (target.terrainHeight == 0.0f) {
+                    worldZ = freshZ;
+                }
             }
         }
 
