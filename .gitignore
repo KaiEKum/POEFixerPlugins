@@ -1,0 +1,10 @@
+.vs/
+x64/
+build/
+*.user
+*.suo
+*.VC.db
+*.opendb
+*.pdb
+*.ipch
+config/
