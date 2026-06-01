@@ -24,15 +24,16 @@ struct RaritySettings {
     bool enabled = false;
     float radius = 80.0f;
     float thickness = 5.0f;
+    float screenYOffset = 0.0f;
     ImVec4 color = {1.0f, 1.0f, 1.0f, 0.95f};
 };
 
 struct Settings {
     std::array<RaritySettings, kRarityCount> rarity = {
-        RaritySettings{false, 80.0f, 5.0f, {0.92f, 0.92f, 0.88f, 0.95f}},
-        RaritySettings{false, 80.0f, 5.0f, {0.25f, 0.55f, 1.00f, 0.95f}},
-        RaritySettings{true, 80.0f, 5.0f, {1.00f, 0.86f, 0.10f, 0.95f}},
-        RaritySettings{true, 80.0f, 5.0f, {1.00f, 0.28f, 0.08f, 0.95f}},
+        RaritySettings{false, 80.0f, 5.0f, 0.0f, {0.92f, 0.92f, 0.88f, 0.95f}},
+        RaritySettings{false, 80.0f, 5.0f, 0.0f, {0.25f, 0.55f, 1.00f, 0.95f}},
+        RaritySettings{true, 80.0f, 5.0f, 0.0f, {1.00f, 0.86f, 0.10f, 0.95f}},
+        RaritySettings{true, 80.0f, 5.0f, 0.0f, {1.00f, 0.28f, 0.08f, 0.95f}},
     };
     bool useFreshRenderPosition = false;
     int scanIntervalMs = 250;
@@ -155,6 +156,7 @@ struct HighlightTarget {
     float worldY = 0.0f;
     float worldZ = 0.0f;
     float terrainHeight = 0.0f;
+    float modelBoundsZ = 0.0f;
 };
 
 class WhereAreYouGoingPlugin final : public PluginSDK::Plugin {
@@ -200,6 +202,7 @@ public:
             changed |= ImGui::Checkbox("Enabled", &settings.enabled);
             changed |= ImGui::SliderFloat("Size", &settings.radius, 8.0f, 120.0f, "%.0f px");
             changed |= ImGui::SliderFloat("Width", &settings.thickness, 1.0f, 16.0f, "%.1f px");
+            changed |= ImGui::SliderFloat("Fine Y offset", &settings.screenYOffset, -120.0f, 120.0f, "%.0f px");
             changed |= ImGui::ColorEdit4("Color", &settings.color.x, ImGuiColorEditFlags_AlphaBar);
             ImGui::PopID();
         }
@@ -257,6 +260,8 @@ public:
             }
 
             const RaritySettings& settings = m_settings.rarity[static_cast<size_t>(target.rarity)];
+            screenY += settings.screenYOffset;
+
             if (screenX < -settings.radius || screenY < -settings.radius ||
                 screenX > screenSize.Width + settings.radius ||
                 screenY > screenSize.Height + settings.radius) {
@@ -302,6 +307,7 @@ public:
             out << "  \"" << key << "Enabled\": " << (settings.enabled ? "true" : "false") << ",\n";
             out << "  \"" << key << "Radius\": " << settings.radius << ",\n";
             out << "  \"" << key << "Thickness\": " << settings.thickness << ",\n";
+            out << "  \"" << key << "ScreenYOffset\": " << settings.screenYOffset << ",\n";
             out << "  \"" << key << "ColorR\": " << settings.color.x << ",\n";
             out << "  \"" << key << "ColorG\": " << settings.color.y << ",\n";
             out << "  \"" << key << "ColorB\": " << settings.color.z << ",\n";
@@ -371,6 +377,7 @@ private:
             const std::string enabledKey = std::string(key) + "Enabled";
             const std::string radiusKey = std::string(key) + "Radius";
             const std::string thicknessKey = std::string(key) + "Thickness";
+            const std::string screenYOffsetKey = std::string(key) + "ScreenYOffset";
             const std::string colorRKey = std::string(key) + "ColorR";
             const std::string colorGKey = std::string(key) + "ColorG";
             const std::string colorBKey = std::string(key) + "ColorB";
@@ -380,6 +387,7 @@ private:
                 ParseBool(json, legacyShowKeys[rarity], settings.enabled));
             settings.radius = ParseFloat(json, radiusKey.c_str(), settings.radius);
             settings.thickness = ParseFloat(json, thicknessKey.c_str(), settings.thickness);
+            settings.screenYOffset = ParseFloat(json, screenYOffsetKey.c_str(), settings.screenYOffset);
             settings.color.x = ParseFloat(json, colorRKey.c_str(), settings.color.x);
             settings.color.y = ParseFloat(json, colorGKey.c_str(), settings.color.y);
             settings.color.z = ParseFloat(json, colorBKey.c_str(), settings.color.z);
@@ -392,6 +400,7 @@ private:
         for (RaritySettings& settings : m_settings.rarity) {
             settings.radius = std::clamp(settings.radius, 8.0f, 120.0f);
             settings.thickness = std::clamp(settings.thickness, 1.0f, 16.0f);
+            settings.screenYOffset = std::clamp(settings.screenYOffset, -120.0f, 120.0f);
             settings.color.x = std::clamp(settings.color.x, 0.0f, 1.0f);
             settings.color.y = std::clamp(settings.color.y, 0.0f, 1.0f);
             settings.color.z = std::clamp(settings.color.z, 0.0f, 1.0f);
@@ -441,6 +450,7 @@ private:
             target.worldY = entity.WorldY;
             target.worldZ = entity.WorldZ;
             target.terrainHeight = entity.TerrainHeight;
+            target.modelBoundsZ = entity.ModelBoundsZ;
             AddTarget(target);
 
             return true;
@@ -471,7 +481,7 @@ private:
     bool ProjectTarget(const HighlightTarget& target, float& screenX, float& screenY) const {
         float worldX = target.worldX;
         float worldY = target.worldY;
-        float worldZ = target.terrainHeight != 0.0f ? target.terrainHeight : target.worldZ;
+        float worldZ = target.worldZ;
 
         if (m_settings.useFreshRenderPosition && target.render != 0) {
             float freshX = 0.0f;
@@ -480,13 +490,50 @@ private:
             if (ctx()->Components.GetWorldPosition(target.render, freshX, freshY, freshZ)) {
                 worldX = freshX;
                 worldY = freshY;
-                if (target.terrainHeight == 0.0f) {
-                    worldZ = freshZ;
-                }
+                worldZ = freshZ;
             }
         }
 
-        return ctx()->Render.WorldToScreen(worldX, worldY, worldZ, screenX, screenY);
+        return ProjectFeet(worldX, worldY, worldZ, target.terrainHeight, target.modelBoundsZ, screenX, screenY);
+    }
+
+    bool ProjectFeet(float worldX, float worldY, float worldZ, float terrainHeight, float modelBoundsZ,
+                     float& screenX, float& screenY) const {
+        bool projected = false;
+        float bestX = 0.0f;
+        float bestY = -3.4e38f;
+
+        auto tryProject = [&](float z) {
+            float x = 0.0f;
+            float y = 0.0f;
+            if (!ctx()->Render.WorldToScreen(worldX, worldY, z, x, y)) {
+                return;
+            }
+            if (!projected || y > bestY) {
+                projected = true;
+                bestX = x;
+                bestY = y;
+            }
+        };
+
+        tryProject(worldZ);
+        if (terrainHeight != 0.0f) {
+            tryProject(terrainHeight);
+        }
+        if (modelBoundsZ > 0.0f) {
+            tryProject(worldZ - modelBoundsZ);
+            tryProject(worldZ + modelBoundsZ);
+            tryProject(worldZ - (modelBoundsZ * 0.5f));
+            tryProject(worldZ + (modelBoundsZ * 0.5f));
+        }
+
+        if (!projected) {
+            return false;
+        }
+
+        screenX = bestX;
+        screenY = bestY;
+        return true;
     }
 
     Settings m_settings;
