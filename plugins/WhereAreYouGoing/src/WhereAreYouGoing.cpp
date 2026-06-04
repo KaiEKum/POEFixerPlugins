@@ -154,15 +154,18 @@ struct HighlightTarget {
     int rarity = 0;
     uintptr_t render = 0;
     uintptr_t life = 0;
+    uintptr_t actor = 0;
+    uintptr_t pathfinding = 0;
     float worldX = 0.0f;
     float worldY = 0.0f;
     float worldZ = 0.0f;
+    float gridX = 0.0f;
+    float gridY = 0.0f;
     float terrainHeight = 0.0f;
     float modelBoundsZ = 0.0f;
-    float movementX = 0.0f;
-    float movementY = 0.0f;
-    float movementZ = 0.0f;
-    bool hasMovement = false;
+    int destinationGridX = 0;
+    int destinationGridY = 0;
+    bool hasDestination = false;
 };
 
 class WhereAreYouGoingPlugin final : public PluginSDK::Plugin {
@@ -448,7 +451,6 @@ private:
     }
 
     void RefreshTargets() {
-        const std::vector<HighlightTarget> previousTargets = m_targets;
         m_targets.clear();
         const int reserveCount = m_settings.maxTargets < 128 ? m_settings.maxTargets : 128;
         m_targets.reserve(static_cast<size_t>(reserveCount));
@@ -463,34 +465,67 @@ private:
             target.rarity = entity.Rarity;
             target.render = entity.Components.Render;
             target.life = entity.Components.Life;
+            target.actor = entity.Components.Actor;
+            target.pathfinding = entity.Components.Pathfinding;
             target.worldX = entity.WorldX;
             target.worldY = entity.WorldY;
             target.worldZ = entity.WorldZ;
+            target.gridX = entity.GridPositionX;
+            target.gridY = entity.GridPositionY;
             target.terrainHeight = entity.TerrainHeight;
             target.modelBoundsZ = entity.ModelBoundsZ;
-            AddMovementDelta(previousTargets, target);
+            AddDestination(target);
             AddTarget(target);
 
             return true;
         });
     }
 
-    void AddMovementDelta(const std::vector<HighlightTarget>& previousTargets, HighlightTarget& target) const {
-        for (const HighlightTarget& previous : previousTargets) {
-            if (previous.id != target.id) {
-                continue;
+    void AddDestination(HighlightTarget& target) const {
+        if (target.pathfinding != 0) {
+            const std::vector<PluginSDK::PathNode> nodes = ctx()->Components.ReadPathfinding(target.pathfinding);
+            if (!nodes.empty()) {
+                target.destinationGridX = nodes.front().X;
+                target.destinationGridY = nodes.front().Y;
+                target.hasDestination = true;
+                return;
             }
-
-            target.movementX = target.worldX - previous.worldX;
-            target.movementY = target.worldY - previous.worldY;
-            target.movementZ = target.worldZ - previous.worldZ;
-            const float distanceSq =
-                target.movementX * target.movementX +
-                target.movementY * target.movementY +
-                target.movementZ * target.movementZ;
-            target.hasMovement = distanceSq > 1.0f;
-            return;
         }
+
+        if (target.actor != 0) {
+            const PluginSDK::Actor actor = ctx()->Components.ReadActor(target.actor);
+            if (actor.ActionDestX != 0 || actor.ActionDestY != 0) {
+                target.destinationGridX = actor.ActionDestX;
+                target.destinationGridY = actor.ActionDestY;
+                target.hasDestination = true;
+            }
+        }
+    }
+
+    bool GridDestinationToWorld(const HighlightTarget& target,
+                                float& worldX,
+                                float& worldY,
+                                float& worldZ,
+                                float& terrainHeight) const {
+        if (!target.hasDestination) {
+            return false;
+        }
+
+        const float converter = ctx()->Terrain.GetWorldToGridConvertor();
+        if (converter <= 0.0f) {
+            return false;
+        }
+
+        const float dx = (static_cast<float>(target.destinationGridX) - target.gridX) * converter;
+        const float dy = (static_cast<float>(target.destinationGridY) - target.gridY) * converter;
+        const float scale = m_settings.movementLineMultiplier;
+        worldX = target.worldX + dx * scale;
+        worldY = target.worldY + dy * scale;
+        terrainHeight = ctx()->Terrain.GetTerrainHeight(target.destinationGridX, target.destinationGridY);
+        worldZ = terrainHeight;
+
+        const float distanceSq = dx * dx + dy * dy;
+        return distanceSq > 1.0f;
     }
 
     void AddTarget(const HighlightTarget& target) {
@@ -534,14 +569,17 @@ private:
     }
 
     void DrawMovementLine(ImDrawList* drawList, const HighlightTarget& target, float startX, float startY) const {
-        if (!m_settings.showMovementLines || !target.hasMovement) {
+        if (!m_settings.showMovementLines || !target.hasDestination) {
             return;
         }
 
-        const float endWorldX = target.worldX + (target.movementX * m_settings.movementLineMultiplier);
-        const float endWorldY = target.worldY + (target.movementY * m_settings.movementLineMultiplier);
-        const float endWorldZ = target.worldZ + (target.movementZ * m_settings.movementLineMultiplier);
-        const float endTerrainHeight = target.terrainHeight + (target.movementZ * m_settings.movementLineMultiplier);
+        float endWorldX = 0.0f;
+        float endWorldY = 0.0f;
+        float endWorldZ = 0.0f;
+        float endTerrainHeight = 0.0f;
+        if (!GridDestinationToWorld(target, endWorldX, endWorldY, endWorldZ, endTerrainHeight)) {
+            return;
+        }
 
         float endX = 0.0f;
         float endY = 0.0f;

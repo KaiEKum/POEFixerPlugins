@@ -32,7 +32,7 @@ Performance settings:
 - max targets
 - ring segments
 
-Movement lines are estimated from observed position deltas. Current POEFixer SDK does not expose actual monster movement paths or attack/cast destinations.
+Movement lines use POEFixer actor action destinations and pathfinding route nodes when the host exposes them.
 
 ## Build
 
@@ -53,6 +53,7 @@ x64/Release/Plugins/WhereAreYouGoing/WhereAreYouGoing.dll
 - SDK headers are vendored at repo root in `sdk/`.
 - ImGui sources are vendored at repo root in `imgui/`.
 - Rings project from dynamic feet candidates based on terrain height and model bounds.
+- Movement lines prefer the first Pathfinding node and fall back to Actor action destination.
 - Overlay uses cached target scans, low-segment rings, and capped target counts to avoid full entity scans and expensive per-target reads every frame.
 - Fresh Render component positions are optional; they track moving enemies better but cost more FPS.
 
