@@ -68,9 +68,6 @@ std::string ToLower(std::string value) {
 }
 
 bool ContainsInsensitive(const std::string& haystack, const std::string& needle) {
-    if (needle.empty()) {
-        return false;
-    }
     return ToLower(haystack).find(ToLower(needle)) != std::string::npos;
 }
 
@@ -235,6 +232,8 @@ private:
 
         m_nodes.clear();
         m_hits.clear();
+        m_nonEmptyTextCount = 0;
+        m_nonEmptyStringIdCount = 0;
         std::vector<int> path;
         Visit(root, 0, -1, path);
 
@@ -256,7 +255,9 @@ private:
         WriteHits(dir / "ui_hits.json", source, root);
 
         std::ostringstream status;
-        status << "Dumped " << m_nodes.size() << " nodes, " << m_hits.size() << " hits";
+        status << "Dumped " << m_nodes.size() << " nodes, " << m_hits.size() << " hits"
+               << " | text " << m_nonEmptyTextCount
+               << " | stringId " << m_nonEmptyStringIdCount;
         m_status = status.str();
         ctx()->Log.Info(m_status.c_str());
     }
@@ -277,6 +278,13 @@ private:
         node.text = ctx()->Ui.GetText(address);
         node.hasRect = ctx()->Ui.ComputeScreenRect(address, node.rectX, node.rectY, node.rectW, node.rectH);
         node.children = ctx()->Ui.GetChildren(address);
+
+        if (!node.text.empty()) {
+            ++m_nonEmptyTextCount;
+        }
+        if (!node.stringId.empty()) {
+            ++m_nonEmptyStringIdCount;
+        }
 
         if (IsHit(node)) {
             m_hits.push_back(node);
@@ -299,6 +307,9 @@ private:
 
     bool IsHit(const DumpNode& node) const {
         const std::string query(m_searchInput.data());
+        if (query.empty()) {
+            return true;
+        }
         return ContainsInsensitive(node.text, query) || ContainsInsensitive(node.stringId, query);
     }
 
@@ -316,6 +327,8 @@ private:
         out << "  \"maxDepth\":" << m_maxDepth << ",\n";
         out << "  \"maxNodes\":" << m_maxNodes << ",\n";
         out << "  \"nodeCount\":" << m_nodes.size() << ",\n";
+        out << "  \"nonEmptyTextCount\":" << m_nonEmptyTextCount << ",\n";
+        out << "  \"nonEmptyStringIdCount\":" << m_nonEmptyStringIdCount << ",\n";
         out << "  \"nodes\":[\n";
         for (size_t i = 0; i < m_nodes.size(); ++i) {
             out << "    ";
@@ -337,6 +350,9 @@ private:
         out << "  \"source\":\"" << source << "\",\n";
         out << "  \"root\":\"" << Hex(root) << "\",\n";
         out << "  \"search\":\"" << JsonEscape(std::string(m_searchInput.data())) << "\",\n";
+        out << "  \"nodeCount\":" << m_nodes.size() << ",\n";
+        out << "  \"nonEmptyTextCount\":" << m_nonEmptyTextCount << ",\n";
+        out << "  \"nonEmptyStringIdCount\":" << m_nonEmptyStringIdCount << ",\n";
         out << "  \"hitCount\":" << m_hits.size() << ",\n";
         out << "  \"hits\":[\n";
         for (size_t i = 0; i < m_hits.size(); ++i) {
@@ -353,6 +369,8 @@ private:
     int m_maxDepth = 8;
     int m_maxNodes = 2000;
     std::string m_status = "Idle";
+    size_t m_nonEmptyTextCount = 0;
+    size_t m_nonEmptyStringIdCount = 0;
     std::vector<DumpNode> m_nodes;
     std::vector<DumpNode> m_hits;
 };

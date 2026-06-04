@@ -33,4 +33,6 @@ Plugins/UiInspector/config/ui_dump.json
 Plugins/UiInspector/config/ui_hits.json
 ```
 
-Search useful terms such as `Rune`, `Ancient`, `Confrontation`, `Consistency`, or `Prism`.
+Search uses case-insensitive substring matching against SDK-exposed `text` and `stringId`.
+
+Leave search empty to copy every dumped node into `ui_hits.json`. The status line and JSON include `nonEmptyTextCount` and `nonEmptyStringIdCount`, which are useful for checking whether the SDK exposes any readable UI labels in the current panel.
