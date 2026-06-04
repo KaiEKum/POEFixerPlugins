@@ -37,6 +37,7 @@ struct Settings {
     bool showMovementLines = false;
     float movementLineMultiplier = 3.0f;
     float movementLineThickness = 2.0f;
+    float destinationMarkerRadius = 15.0f;
     bool useFreshRenderPosition = false;
     int scanIntervalMs = 250;
     int maxTargets = 48;
@@ -165,6 +166,7 @@ struct HighlightTarget {
     float modelBoundsZ = 0.0f;
     int destinationGridX = 0;
     int destinationGridY = 0;
+    bool destinationIsAttack = false;
     bool hasDestination = false;
 };
 
@@ -216,9 +218,9 @@ public:
         }
 
         if (ImGui::CollapsingHeader("Movement Lines", ImGuiTreeNodeFlags_DefaultOpen)) {
-            changed |= ImGui::Checkbox("Show movement lines", &m_settings.showMovementLines);
-            changed |= ImGui::SliderFloat("Prediction length", &m_settings.movementLineMultiplier, 0.5f, 10.0f, "%.1f");
+            changed |= ImGui::Checkbox("Show destination lines", &m_settings.showMovementLines);
             changed |= ImGui::SliderFloat("Line width", &m_settings.movementLineThickness, 1.0f, 10.0f, "%.1f px");
+            changed |= ImGui::SliderFloat("Target circle", &m_settings.destinationMarkerRadius, 4.0f, 40.0f, "%.0f px");
         }
 
         if (ImGui::CollapsingHeader("Performance", ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -330,6 +332,7 @@ public:
         out << "  \"showMovementLines\": " << (m_settings.showMovementLines ? "true" : "false") << ",\n";
         out << "  \"movementLineMultiplier\": " << m_settings.movementLineMultiplier << ",\n";
         out << "  \"movementLineThickness\": " << m_settings.movementLineThickness << ",\n";
+        out << "  \"destinationMarkerRadius\": " << m_settings.destinationMarkerRadius << ",\n";
         out << "  \"useFreshRenderPosition\": " << (m_settings.useFreshRenderPosition ? "true" : "false") << ",\n";
         out << "  \"scanIntervalMs\": " << m_settings.scanIntervalMs << ",\n";
         out << "  \"maxTargets\": " << m_settings.maxTargets << ",\n";
@@ -373,6 +376,7 @@ private:
         m_settings.showMovementLines = ParseBool(json, "showMovementLines", m_settings.showMovementLines);
         m_settings.movementLineMultiplier = ParseFloat(json, "movementLineMultiplier", m_settings.movementLineMultiplier);
         m_settings.movementLineThickness = ParseFloat(json, "movementLineThickness", m_settings.movementLineThickness);
+        m_settings.destinationMarkerRadius = ParseFloat(json, "destinationMarkerRadius", m_settings.destinationMarkerRadius);
         m_settings.useFreshRenderPosition = ParseBool(json, "useFreshRenderPosition", m_settings.useFreshRenderPosition);
         m_settings.scanIntervalMs = ParseInt(json, "scanIntervalMs", m_settings.scanIntervalMs);
         m_settings.maxTargets = ParseInt(json, "maxTargets", m_settings.maxTargets);
@@ -425,6 +429,7 @@ private:
         }
         m_settings.movementLineMultiplier = std::clamp(m_settings.movementLineMultiplier, 0.5f, 10.0f);
         m_settings.movementLineThickness = std::clamp(m_settings.movementLineThickness, 1.0f, 10.0f);
+        m_settings.destinationMarkerRadius = std::clamp(m_settings.destinationMarkerRadius, 4.0f, 40.0f);
         m_settings.scanIntervalMs = std::clamp(m_settings.scanIntervalMs, 100, 2000);
         m_settings.maxTargets = std::clamp(m_settings.maxTargets, 16, 512);
         m_settings.ringSegments = std::clamp(m_settings.ringSegments, 8, 48);
@@ -482,21 +487,22 @@ private:
     }
 
     void AddDestination(HighlightTarget& target) const {
-        if (target.pathfinding != 0) {
-            const std::vector<PluginSDK::PathNode> nodes = ctx()->Components.ReadPathfinding(target.pathfinding);
-            if (!nodes.empty()) {
-                target.destinationGridX = nodes.front().X;
-                target.destinationGridY = nodes.front().Y;
+        if (target.actor != 0) {
+            const PluginSDK::Actor actor = ctx()->Components.ReadActor(target.actor);
+            if (actor.IsUsingAbility() && (actor.ActionDestX != 0 || actor.ActionDestY != 0)) {
+                target.destinationGridX = actor.ActionDestX;
+                target.destinationGridY = actor.ActionDestY;
+                target.destinationIsAttack = true;
                 target.hasDestination = true;
                 return;
             }
         }
 
-        if (target.actor != 0) {
-            const PluginSDK::Actor actor = ctx()->Components.ReadActor(target.actor);
-            if (actor.ActionDestX != 0 || actor.ActionDestY != 0) {
-                target.destinationGridX = actor.ActionDestX;
-                target.destinationGridY = actor.ActionDestY;
+        if (target.pathfinding != 0) {
+            const std::vector<PluginSDK::PathNode> nodes = ctx()->Components.ReadPathfinding(target.pathfinding);
+            if (!nodes.empty()) {
+                target.destinationGridX = nodes.front().X;
+                target.destinationGridY = nodes.front().Y;
                 target.hasDestination = true;
             }
         }
@@ -518,9 +524,8 @@ private:
 
         const float dx = (static_cast<float>(target.destinationGridX) - target.gridX) * converter;
         const float dy = (static_cast<float>(target.destinationGridY) - target.gridY) * converter;
-        const float scale = m_settings.movementLineMultiplier;
-        worldX = target.worldX + dx * scale;
-        worldY = target.worldY + dy * scale;
+        worldX = target.worldX + dx;
+        worldY = target.worldY + dy;
         terrainHeight = ctx()->Terrain.GetTerrainHeight(target.destinationGridX, target.destinationGridY);
         worldZ = terrainHeight;
 
@@ -591,6 +596,12 @@ private:
             ImVec2(startX, startY),
             ImVec2(endX, endY),
             ColorForRarity(target.rarity),
+            m_settings.movementLineThickness);
+        drawList->AddCircle(
+            ImVec2(endX, endY),
+            m_settings.destinationMarkerRadius,
+            ColorForRarity(target.rarity),
+            m_settings.ringSegments,
             m_settings.movementLineThickness);
     }
 

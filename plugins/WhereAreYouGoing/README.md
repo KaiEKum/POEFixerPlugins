@@ -8,7 +8,7 @@ Defaults:
 - magic: off
 - rare: on, yellow ring, 80 px size, 5 px width
 - unique: on, orange-red ring, 80 px size, 5 px width
-- movement prediction lines: off
+- destination lines: off
 
 ## Settings
 
@@ -32,7 +32,7 @@ Performance settings:
 - max targets
 - ring segments
 
-Movement lines use POEFixer actor action destinations and pathfinding route nodes when the host exposes them.
+Destination lines use POEFixer actor action destinations first, then pathfinding route nodes. Attack/cast target wins over movement target.
 
 ## Build
 
@@ -53,7 +53,7 @@ x64/Release/Plugins/WhereAreYouGoing/WhereAreYouGoing.dll
 - SDK headers are vendored at repo root in `sdk/`.
 - ImGui sources are vendored at repo root in `imgui/`.
 - Rings project from dynamic feet candidates based on terrain height and model bounds.
-- Movement lines prefer the first Pathfinding node and fall back to Actor action destination.
+- Destination lines prefer Actor action destination while ability is active, then fall back to first Pathfinding node.
 - Overlay uses cached target scans, low-segment rings, and capped target counts to avoid full entity scans and expensive per-target reads every frame.
 - Fresh Render component positions are optional; they track moving enemies better but cost more FPS.
 
