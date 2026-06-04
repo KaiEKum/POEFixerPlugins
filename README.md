@@ -20,6 +20,22 @@ Plugin details and technical notes live in:
 plugins/WhereAreYouGoing/README.md
 ```
 
+### UiInspector
+
+Developer helper for dumping POEFixer UI trees to JSON.
+
+Build output:
+
+```text
+x64/Release/Plugins/UiInspector/UiInspector.dll
+```
+
+Plugin details live in:
+
+```text
+plugins/UiInspector/README.md
+```
+
 ## Building
 
 Requirements:

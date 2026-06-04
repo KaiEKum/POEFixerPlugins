@@ -4,6 +4,8 @@ VisualStudioVersion = 17.0.31903.59
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "WhereAreYouGoing", "plugins\WhereAreYouGoing\WhereAreYouGoing.vcxproj", "{43D52B8B-7673-43F5-9A1A-5A6DAF60F6F8}"
 EndProject
+Project("{BC8A1FFA-BEE3-4634-8014-F334798102B3}") = "UiInspector", "plugins\UiInspector\UiInspector.vcxproj", "{C9B6F220-2768-4E6C-A7E5-6F3A052E0A2D}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|x64 = Debug|x64
@@ -14,6 +16,10 @@ Global
 		{43D52B8B-7673-43F5-9A1A-5A6DAF60F6F8}.Debug|x64.Build.0 = Debug|x64
 		{43D52B8B-7673-43F5-9A1A-5A6DAF60F6F8}.Release|x64.ActiveCfg = Release|x64
 		{43D52B8B-7673-43F5-9A1A-5A6DAF60F6F8}.Release|x64.Build.0 = Release|x64
+		{C9B6F220-2768-4E6C-A7E5-6F3A052E0A2D}.Debug|x64.ActiveCfg = Debug|x64
+		{C9B6F220-2768-4E6C-A7E5-6F3A052E0A2D}.Debug|x64.Build.0 = Debug|x64
+		{C9B6F220-2768-4E6C-A7E5-6F3A052E0A2D}.Release|x64.ActiveCfg = Release|x64
+		{C9B6F220-2768-4E6C-A7E5-6F3A052E0A2D}.Release|x64.Build.0 = Release|x64
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
