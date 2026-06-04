@@ -36,6 +36,22 @@ Plugin details live in:
 plugins/UiInspector/README.md
 ```
 
+### InventoryInspector
+
+Developer helper for dumping POEFixer inventory service data to JSON.
+
+Build output:
+
+```text
+x64/Release/Plugins/InventoryInspector/InventoryInspector.dll
+```
+
+Plugin details live in:
+
+```text
+plugins/InventoryInspector/README.md
+```
+
 ## Building
 
 Requirements:
